@@ -1,0 +1,88 @@
+{
+  "name": "calque",
+  "productName": "Calque",
+  "version": "1.0.0",
+  "description": "Compare two web pages side by side with synchronized scrolling, overlay and simulated screen sizes",
+  "author": "Julien Budin",
+  "license": "MIT",
+  "homepage": "https://github.com/julien-budin/calque#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/julien-budin/calque.git"
+  },
+  "bugs": {
+    "url": "https://github.com/julien-budin/calque/issues"
+  },
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --mac --dir --publish never",
+    "dist": "electron-builder --mac --universal --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:linux": "electron-builder --linux --publish never",
+    "dist:all": "electron-builder --mac --universal --publish never && electron-builder --win --linux --publish never",
+    "release": "electron-builder --mac --universal --publish never && electron-builder --win --linux --publish never && node build/collect-release.js"
+  },
+  "devDependencies": {
+    "electron": "^45.3.4",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.julien-budin.calque",
+    "productName": "Calque",
+    "files": [
+      "main.js",
+      "i18n.js",
+      "preload.js",
+      "pane-preload.js",
+      "index.html",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg"
+      ],
+      "identity": null
+    },
+    "directories": {
+      "output": "dist"
+    },
+    "afterPack": "build/adhoc-sign.js",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Calque-windows-setup.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "Development"
+    },
+    "dmg": {
+      "artifactName": "Calque-mac.${ext}"
+    },
+    "appImage": {
+      "artifactName": "Calque-linux-${arch}.${ext}"
+    }
+  }
+}

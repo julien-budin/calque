@@ -1,6 +1,7 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, Menu, net, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { fileURLToPath } = require('url');
 
 const isMac = process.platform === 'darwin';
 const { STRINGS, detectLang } = require('./i18n');
@@ -19,6 +20,15 @@ const DEFAULTS = {
   overlay: false,     // écran 1 superposé à l'écran 2
   opacity: 50,        // opacité de l'écran 1 en superposition (0…100)
   simWidth: 0,        // largeur d'écran simulée en px (0 = largeur réelle du volet)
+  linkedNav: false,   // un écran change de page → l'autre ouvre la page équivalente
+  autoReload: true,   // recharger un écran quand son fichier local (ou son dossier) change
+  checkUpdates: true, // chercher une nouvelle version sur GitHub au lancement
+  stats: true,        // statistiques d'usage anonymes (installation, lancement, comparaison)
+  installSent: false, // l'événement « installation » n'est envoyé qu'une fois
+  projects: [],       // paires d'URL enregistrées : { name, left, right }
+  currentProject: '',
+  leftBase: '',       // racine de chaque écran pour les pages liées (dossier ou origine du site)
+  rightBase: '',
 };
 let settingsFile;
 let state = { ...DEFAULTS };
@@ -63,6 +73,120 @@ function sendToolbar(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
+// ---------------------------------------------------------------------------
+// Historique de navigation de chaque écran (boutons Précédent / Suivant)
+// ---------------------------------------------------------------------------
+let activeSide = 'left'; // dernier écran cliqué : cible des raccourcis Précédent / Suivant
+
+function sendNavState(side) {
+  const history = panes[side]?.webContents.navigationHistory;
+  if (history) sendToolbar('nav-state', { side, back: history.canGoBack(), forward: history.canGoForward() });
+}
+
+// ---------------------------------------------------------------------------
+// Pages liées : « contact.html » dans la maquette ↔ « /contact/ » sur le site
+// ---------------------------------------------------------------------------
+// Racine d'un écran : dossier du fichier (file://) ou origine du site (http).
+function baseOf(url) {
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'file:') return url.slice(0, url.split(/[?#]/)[0].lastIndexOf('/') + 1);
+    if (u.protocol === 'http:' || u.protocol === 'https:') return u.origin + '/';
+  } catch { /* URL invalide */ }
+  return '';
+}
+
+// Clé commune à deux pages équivalentes : « contact.html » et « contact/ » donnent « contact ».
+function pageKey(url, base) {
+  if (!base || !url.startsWith(base)) return null;
+  const rest = url.slice(base.length);
+  const cut = rest.search(/[?#]/);
+  const tail = cut === -1 ? '' : rest.slice(cut);
+  const slug = (cut === -1 ? rest : rest.slice(0, cut))
+    .replace(/\/+$/, '')
+    .replace(/(^|\/)index\.(html?|php)$/i, '')
+    .replace(/\.(html?|php)$/i, '');
+  return { slug, tail };
+}
+
+// Adresse de la page équivalente sur l'autre écran.
+// Deux sites web : même chemin exact. Fichier local ↔ site : contact.html ↔ /contact,
+// avec ou sans « / » final selon ce qu'affiche déjà le site cible (WordPress : /contact/, Nuxt : /contact).
+function pageUrl(sourceUrl, sourceBase, targetBase, targetCurrentUrl) {
+  const isFile = (b) => b.startsWith('file:');
+  if (!isFile(sourceBase) && !isFile(targetBase)) return targetBase + sourceUrl.slice(sourceBase.length);
+  const key = pageKey(sourceUrl, sourceBase);
+  if (!key) return null;
+  const { slug, tail } = key;
+  if (isFile(targetBase)) return `${targetBase}${slug || 'index'}.html${tail}`;
+  let trailingSlash = true;
+  try {
+    const current = new URL(targetCurrentUrl).pathname;
+    if (current !== '/') trailingSlash = current.endsWith('/');
+  } catch { /* pas encore de page : convention WordPress par défaut */ }
+  return `${targetBase}${slug}${slug && trailingSlash ? '/' : ''}${tail}`;
+}
+
+const withoutHash = (url) => url.split('#')[0];
+
+const lastUrl = { left: '', right: '' };
+const silentNav = { left: false, right: false }; // navigation déclenchée par l'autre écran ou par « Charger »
+function markSilent(side) {
+  silentNav[side] = true;
+  setTimeout(() => { silentNav[side] = false; }, 5000);
+}
+
+function followLinkedPage(side, url) {
+  const previous = lastUrl[side];
+  lastUrl[side] = url;
+  if (silentNav[side]) { silentNav[side] = false; return; }
+  // Même page (rechargement, ou simple ancre #section) : rien à suivre.
+  if (!state.linkedNav || withoutHash(url) === withoutHash(previous)) return;
+  const target = other(side);
+  const sourceBase = state[side + 'Base'];
+  const targetBase = state[target + 'Base'];
+  if (!sourceBase || !targetBase || !url.startsWith(sourceBase)) return;
+  const targetCurrent = panes[target].webContents.getURL();
+  const targetUrl = pageUrl(url, sourceBase, targetBase, targetCurrent);
+  if (!targetUrl || withoutHash(targetUrl) === withoutHash(targetCurrent)) return;
+  markSilent(target);
+  panes[target].webContents.loadURL(targetUrl).catch(() => {});
+}
+
+// ---------------------------------------------------------------------------
+// Rechargement automatique : un fichier du dossier de la page locale change → on recharge
+// ---------------------------------------------------------------------------
+const watchers = { left: null, right: null };
+function watchLocal(side, url) {
+  let dir = null;
+  if (state.autoReload && url && url.startsWith('file:')) {
+    try { dir = path.dirname(fileURLToPath(url)); } catch { /* chemin invalide */ }
+  }
+  if ((watchers[side]?.dir ?? null) === dir) return;
+  watchers[side]?.watcher.close();
+  watchers[side] = null;
+  if (!dir) return;
+  // Pas de surveillance récursive à la racine du disque ou du dossier personnel : trop large.
+  const broad = dir === path.parse(dir).root || dir === app.getPath('home');
+  try {
+    let timer;
+    const watcher = fs.watch(dir, { recursive: !broad }, (_event, file) => {
+      if (file && /(^|[\\/])(node_modules|\.git)([\\/]|$)|\.DS_Store$/.test(file)) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => panes[side]?.webContents.reload(), 250);
+    });
+    watcher.on('error', () => {});
+    watchers[side] = { dir, watcher };
+  } catch { /* dossier illisible : pas de rechargement automatique */ }
+}
+
+function goHistory(side, dir) {
+  const history = panes[side]?.webContents.navigationHistory;
+  if (!history) return;
+  if (dir === 'back' && history.canGoBack()) history.goBack();
+  if (dir === 'forward' && history.canGoForward()) history.goForward();
+}
+
 function createPane(side) {
   const view = new WebContentsView({
     webPreferences: {
@@ -82,11 +206,19 @@ function createPane(side) {
     state[side + 'Url'] = url;
     saveSettings();
     sendToolbar('url-changed', { side, url });
+    sendNavState(side);
+    followLinkedPage(side, url);
+    watchLocal(side, url);
   });
   wc.on('did-navigate-in-page', (_e, url, isMainFrame) => {
-    if (isMainFrame) sendToolbar('url-changed', { side, url });
+    if (!isMainFrame) return;
+    sendToolbar('url-changed', { side, url });
+    sendNavState(side);
+    followLinkedPage(side, url); // sites Nuxt, Next, React… : changement de page sans rechargement
   });
+  wc.on('focus', () => { activeSide = side; });
   wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
+    if (isMainFrame) silentNav[side] = false;
     if (isMainFrame && code !== -3) setStatus(side, `${side === 'left' ? T.screen1 : T.screen2}${lang === 'fr' ? ' : ' : ': '}${desc} (${url})`);
   });
   wc.on('dom-ready', () => {
@@ -96,6 +228,7 @@ function createPane(side) {
   wc.on('render-process-gone', () => { view.rendererReady = false; view.emuOn = false; });
   wc.on('did-start-loading', () => setStatus(side, ''));
   wc.on('did-finish-load', () => {
+    maybeSendCompare();
     if (side === 'left') applyOverlayCss();
   });
   return view;
@@ -211,7 +344,112 @@ function loadPane(side, input) {
   const url = normalizeUrl(input);
   if (!url) return;
   state[side + 'Url'] = url;
+  state[side + 'Base'] = baseOf(url); // racine utilisée par les pages liées
+  markSilent(side);
   panes[side].webContents.loadURL(url).catch(() => {}); // l'erreur est remontée par did-fail-load
+}
+
+// ---------------------------------------------------------------------------
+// Projets : paires d'URL enregistrées sous un nom
+// ---------------------------------------------------------------------------
+function saveProject(name) {
+  name = String(name || '').trim().slice(0, 80);
+  if (!name) return state;
+  const projects = state.projects.filter((p) => p.name !== name);
+  projects.push({ name, left: state.leftUrl, right: state.rightUrl });
+  projects.sort((a, b) => a.name.localeCompare(b.name));
+  return updateState({ projects, currentProject: name });
+}
+
+function openProject(name) {
+  const project = state.projects.find((p) => p.name === name);
+  if (!project) return updateState({ currentProject: '' });
+  loadPane('left', project.left);
+  loadPane('right', project.right);
+  return updateState({ currentProject: name });
+}
+
+function deleteProject(name) {
+  return updateState({
+    projects: state.projects.filter((p) => p.name !== name),
+    currentProject: state.currentProject === name ? '' : state.currentProject,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Mises à jour : compare la version installée à la dernière release GitHub
+// ---------------------------------------------------------------------------
+const REPO = (require('./package.json').repository?.url || '').match(/github\.com\/([^/]+\/[^/.]+)/)?.[1];
+let updateInfo = null;
+
+function isNewer(latest, current) {
+  const a = latest.split('.').map(Number);
+  const b = current.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Statistiques d'usage anonymes (Umami) : 3 événements, jamais d'URL ni de contenu.
+// Envoyées seulement par l'app compilée, pas en développement ni pendant les tests.
+// ---------------------------------------------------------------------------
+const STATS = {
+  endpoint: process.env.CALQUE_STATS_ENDPOINT || 'https://cloud.umami.is/api/send',
+  website: '640207be-c054-4931-bc41-3a0415f33cfe',
+  hostname: 'calque.julienbudin.fr',
+};
+const statsActive = () => state.stats && (app.isPackaged || !!process.env.CALQUE_STATS_ENDPOINT);
+const OS_NAME = { darwin: 'mac', win32: 'windows', linux: 'linux' };
+
+async function sendStat(name) {
+  if (!statsActive()) return false;
+  try {
+    const res = await net.fetch(STATS.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': app.userAgentFallback },
+      body: JSON.stringify({
+        type: 'event',
+        payload: {
+          website: STATS.website,
+          hostname: STATS.hostname,
+          url: '/app',
+          language: lang,
+          name,
+          data: { os: OS_NAME[process.platform] || process.platform, arch: process.arch, version: app.getVersion() },
+        },
+      }),
+    });
+    return res.ok;
+  } catch { return false; } // hors ligne : tant pis
+}
+
+async function sendLaunchStats() {
+  if (!state.installSent && await sendStat('app-install')) updateState({ installSent: true });
+  sendStat('app-launch');
+}
+
+// « app-compare » : une fois par session, quand les deux écrans affichent une page.
+let compareSent = false;
+function maybeSendCompare() {
+  if (compareSent || !panes.left?.webContents.getURL() || !panes.right?.webContents.getURL()) return;
+  compareSent = true;
+  sendStat('app-compare');
+}
+
+async function checkForUpdate() {
+  if (!state.checkUpdates || !REPO) return;
+  try {
+    const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Calque' },
+    });
+    if (!res.ok) return;
+    const release = await res.json();
+    const latest = String(release.tag_name || '').replace(/^v/, '');
+    if (latest && isNewer(latest, app.getVersion())) {
+      updateInfo = { version: latest, url: release.html_url };
+      sendToolbar('update', updateInfo);
+    }
+  } catch { /* hors ligne : on réessaiera au prochain lancement */ }
 }
 
 function reloadBoth() {
@@ -248,6 +486,11 @@ function createWindow() {
   applyOverlayCss();
   win.on('resize', layout);
   win.on('closed', () => { win = null; });
+  // Boutons latéraux de la souris (Windows, Linux) : précédent / suivant sur l'écran actif.
+  win.on('app-command', (_e, cmd) => {
+    if (cmd === 'browser-backward') goHistory(activeSide, 'back');
+    if (cmd === 'browser-forward') goHistory(activeSide, 'forward');
+  });
   loadPane('left', state.leftUrl);
   loadPane('right', state.rightUrl);
 }
@@ -259,9 +502,16 @@ function buildMenu() {
     {
       label: T.menuView,
       submenu: [
+        { label: T.menuBack, accelerator: isMac ? 'Cmd+[' : 'Alt+Left', click: () => goHistory(activeSide, 'back') },
+        { label: T.menuForward, accelerator: isMac ? 'Cmd+]' : 'Alt+Right', click: () => goHistory(activeSide, 'forward') },
+        { type: 'separator' },
         { label: T.menuReload, accelerator: 'CmdOrCtrl+R', click: reloadBoth },
         { label: T.menuSync, accelerator: 'CmdOrCtrl+S', click: () => updateState({ syncEnabled: !state.syncEnabled }) },
         { label: T.menuOverlay, accelerator: 'CmdOrCtrl+O', click: () => updateState({ overlay: !state.overlay }) },
+        { type: 'separator' },
+        { label: T.menuAutoReload, type: 'checkbox', checked: state.autoReload, click: (item) => updateState({ autoReload: item.checked }) },
+        { label: T.menuCheckUpdates, type: 'checkbox', checked: state.checkUpdates, click: (item) => { updateState({ checkUpdates: item.checked }); if (item.checked) checkForUpdate(); } },
+        { label: T.menuStats, type: 'checkbox', checked: state.stats, click: (item) => updateState({ stats: item.checked }) },
         { type: 'separator' },
         { label: `${T.menuDevtools} — ${T.screen1}`, accelerator: 'Alt+CmdOrCtrl+1', click: () => panes.left.webContents.openDevTools({ mode: 'detach' }) },
         { label: `${T.menuDevtools} — ${T.screen2}`, accelerator: 'Alt+CmdOrCtrl+2', click: () => panes.right.webContents.openDevTools({ mode: 'detach' }) },
@@ -282,6 +532,7 @@ function updateState(patch) {
   layout();
   // Réactivation de la synchro : on aligne le volet droit sur le gauche.
   if (state.syncEnabled && !before.syncEnabled) panes.left.webContents.send('report-scroll');
+  if (state.autoReload !== before.autoReload) for (const side of ['left', 'right']) watchLocal(side, panes[side].webContents.getURL());
   saveSettings();
   sendToolbar('state', state);
   return state;
@@ -297,9 +548,22 @@ ipcMain.on('toolbar-height', (_e, h) => { toolbarHeight = Math.ceil(h); layout()
 ipcMain.on('load-urls', (_e, { left, right }) => {
   loadPane('left', left);
   loadPane('right', right);
-  saveSettings();
+  updateState({ currentProject: '' });
 });
+ipcMain.on('reload-pane', (_e, { side, hard }) => {
+  const wc = panes[side]?.webContents;
+  if (!wc) return;
+  if (!wc.getURL()) loadPane(side, state[side + 'Url']);
+  else if (hard) wc.reloadIgnoringCache();
+  else wc.reload();
+});
+ipcMain.handle('project-save', (_e, name) => saveProject(name));
+ipcMain.handle('project-open', (_e, name) => openProject(name));
+ipcMain.handle('project-delete', (_e, name) => deleteProject(name));
+ipcMain.handle('get-update', () => updateInfo);
+ipcMain.on('open-update', () => { if (updateInfo) shell.openExternal(updateInfo.url); });
 ipcMain.on('reload-both', reloadBoth);
+ipcMain.on('navigate', (_e, { side, dir }) => { activeSide = side; goHistory(side, dir); });
 
 // Défilement synchronisé : un volet signale sa position, on la répercute sur l'autre.
 ipcMain.on('pane-scroll', (e, pos) => {
@@ -335,5 +599,7 @@ app.whenReady().then(() => {
   loadSettings();
   buildMenu();
   createWindow();
+  setTimeout(checkForUpdate, 3000);
+  setTimeout(sendLaunchStats, 2000);
 });
 app.on('window-all-closed', () => app.quit());

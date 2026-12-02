@@ -12,6 +12,10 @@
 - **Superposition** : l'Écran 1 en transparence sur l'Écran 2, avec l'opacité de votre choix, comme un calque. Les écarts se dédoublent.
 - **Tailles d'écran simulées** : 1920, 1440, 1280, 1024, 768 ou 375 px, appliquées aux deux pages, même dans un volet plus étroit.
 - **Ouvre ce que vous avez sous la main** : fichiers locaux (chemin, `file://` ou glisser-déposer), `localhost`, certificats auto-signés sur localhost uniquement, sites en ligne.
+- **Pages liées** : ouvrez une page dans un écran, l'autre ouvre la page équivalente (`contact.html` dans la maquette, `/contact/` sur le site).
+- **Rechargement automatique des fichiers locaux** : modifiez le HTML ou le CSS de la maquette, l'écran se recharge tout seul en gardant sa position.
+- **Projets** : enregistrez une paire d'URL sous un nom et passez d'un projet à l'autre en un clic.
+- **Navigation comme dans un navigateur** : boutons précédent, suivant et recharger sur chaque écran.
 - **Répartition des volets réglable**, rechargement des deux pages d'un coup, mémorisation des dernières URL et réglages.
 - **Français et anglais**, selon la langue du système.
 
@@ -40,6 +44,7 @@ Les sommes de contrôle sont dans `SHA256SUMS.txt`, sur chaque release.
 
 | Action | macOS | Windows / Linux |
 |---|---|---|
+| Précédent / Suivant (écran actif) | ⌘[ / ⌘] | Alt+← / Alt+→ |
 | Recharger les deux pages | ⌘R | Ctrl+R |
 | Activer / couper la synchro | ⌘S | Ctrl+S |
 | Basculer la superposition | ⌘O | Ctrl+O |
@@ -71,6 +76,13 @@ Les réglages sont enregistrés dans `settings.json`, dans le dossier de donnée
 ## Fonctionnement
 
 App Electron en JavaScript simple, sans framework. Chaque page s'affiche dans sa propre `WebContentsView`, isolée. Un petit script de préchargement envoie la position de défilement au processus principal, qui la transmet à l'autre page. Une position reçue de l'autre page n'est jamais renvoyée, ce qui évite les boucles.
+
+## Confidentialité
+
+Calque n'envoie jamais les pages que vous comparez, ni leurs URL, ni leur contenu. Il fait deux petites requêtes à lui, désactivables dans le menu Affichage :
+
+- **Vérification des mises à jour** : au lancement, il demande à GitHub la dernière version, pour afficher discrètement « Version x.y disponible ».
+- **Statistiques d'usage anonymes** : trois événements envoyés à [Umami](https://umami.is) (sans cookie ni donnée personnelle) : premier lancement, chaque lancement, et une fois par session quand deux pages sont comparées. Chacun ne contient que le système, le type de processeur, la version de l'app et la langue.
 
 ## Licence
 

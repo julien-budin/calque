@@ -39,6 +39,11 @@
     .url label { display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 9px 0 8px;
       color: var(--text); font-weight: 600; white-space: nowrap; border-right: 1px solid var(--line); cursor: text; }
     .url label::before { content: ""; width: 9px; height: 9px; border-radius: 3px; background: var(--c); }
+    .nav-btns { display: flex; height: 100%; border-right: 1px solid var(--line); }
+    .nav-btns button { width: 26px; height: 100%; padding: 0; border: 0; background: none; color: var(--text); display: grid; place-items: center; }
+    .nav-btns button svg { width: 14px; height: 14px; }
+    .nav-btns button:hover:not(:disabled) { background: var(--graphite-2); }
+    .nav-btns button:disabled { color: #4d5262; cursor: default; }
     .url input { flex: 1; min-width: 0; height: 100%; padding: 0 9px; border: 0; background: transparent;
       color: var(--text); font: inherit; outline: none; user-select: text; }
     .url input::placeholder { color: #5d6373; }
@@ -87,6 +92,18 @@
     #opacity { --track: linear-gradient(90deg, color-mix(in srgb, var(--one) 15%, #3a3f4d), var(--one)); }
     input:disabled { opacity: .35; }
 
+    .icon-btn.square { width: 26px; padding: 0; justify-content: center; }
+    .icon-btn:disabled { opacity: .4; cursor: default; }
+    #project { max-width: 160px; }
+    #projectForm { display: flex; gap: 6px; }
+    #projectForm[hidden] { display: none; }
+    #projects.editing > :not(#projectForm, label) { display: none; } /* le champ remplace la liste pendant la saisie */
+    #projectName { width: 112px; height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px;
+      background: var(--field); color: var(--text); font: inherit; outline: none; user-select: text; }
+    #projectName:focus { border-color: #6b7184; }
+    #update { height: 24px; padding: 0 10px; border: 0; border-radius: 12px; white-space: nowrap; font-weight: 600;
+      background: linear-gradient(90deg, var(--one), var(--two)); color: var(--graphite); }
+    #update[hidden] { display: none; }
     #status { flex: 1; min-width: 0; text-align: right; color: var(--danger); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* Liseré sous la barre : suit la largeur réelle des deux volets */
@@ -103,8 +120,8 @@
 <body>
   <div id="bar">
     <form class="row" id="urls">
-      <div class="url" data-n="1"><label for="left" data-i18n="screen1">Screen 1</label><input type="text" id="left" spellcheck="false" data-i18n-placeholder="placeholderLeft"></div>
-      <div class="url" data-n="2"><label for="right" data-i18n="screen2">Screen 2</label><input type="text" id="right" spellcheck="false" data-i18n-placeholder="placeholderRight"></div>
+      <div class="url" data-n="1"><span class="nav-btns"><button type="button" class="nav-back" data-side="left" data-dir="back" data-i18n-aria="back" data-i18n-title="back" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><button type="button" class="nav-fwd" data-side="left" data-dir="forward" data-i18n-aria="forward" data-i18n-title="forward" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button><button type="button" class="nav-reload" data-side="left" data-i18n-aria="reloadScreen" data-i18n-title="reloadScreen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.8v2.9h-2.9"/></svg></button></span><label for="left" data-i18n="screen1">Screen 1</label><input type="text" id="left" spellcheck="false" data-i18n-placeholder="placeholderLeft"></div>
+      <div class="url" data-n="2"><span class="nav-btns"><button type="button" class="nav-back" data-side="right" data-dir="back" data-i18n-aria="back" data-i18n-title="back" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button><button type="button" class="nav-fwd" data-side="right" data-dir="forward" data-i18n-aria="forward" data-i18n-title="forward" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button><button type="button" class="nav-reload" data-side="right" data-i18n-aria="reloadScreen" data-i18n-title="reloadScreen"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.8v2.9h-2.9"/></svg></button></span><label for="right" data-i18n="screen2">Screen 2</label><input type="text" id="right" spellcheck="false" data-i18n-placeholder="placeholderRight"></div>
       <button type="submit" class="load" data-i18n="load">Load</button>
     </form>
     <div class="row">
@@ -114,6 +131,7 @@
           <button type="button" data-mode="px">Pixels</button>
           <button type="button" data-mode="pct">%</button>
         </div>
+        <button class="switch" id="linked" role="switch" aria-checked="false" data-i18n-title="linkedTitle"><span class="track"></span><span data-i18n="linked">Linked pages</span></button>
         <button class="icon-btn" id="reload" data-key="R">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>
           <span data-i18n="reload">Reload</span>
@@ -144,13 +162,32 @@
           <option value="375">375 px</option>
         </select>
       </div>
+      <span class="sep"></span>
+      <div class="group" id="projects">
+        <label class="lbl" for="project" data-i18n="project">Project</label>
+        <select id="project"><option value="" data-i18n="projectNone">None</option></select>
+        <button type="button" class="icon-btn square" id="projectSave" data-i18n-title="projectSave" data-i18n-aria="projectSave">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+        </button>
+        <button type="button" class="icon-btn square" id="projectDelete" data-i18n-title="projectDelete" data-i18n-aria="projectDelete" disabled>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>
+        </button>
+        <form id="projectForm" hidden>
+          <input type="text" id="projectName" spellcheck="false" maxlength="80" data-i18n-placeholder="projectName">
+          <button type="submit" class="icon-btn square" data-i18n-title="projectOk" data-i18n-aria="projectOk">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>
+          </button>
+        </form>
+      </div>
       <span id="status"></span>
+      <button type="button" id="update" hidden></button>
     </div>
     <div id="split" aria-hidden="true"><i class="one"></i><i class="two"></i></div>
   </div>
   <script>
     const $ = (id) => document.getElementById(id);
     const api = window.dual;
+    let strings = {}; // textes de l'interface, reçus au démarrage
     document.documentElement.dataset.platform = api.platform;
 
     function render(s) {
@@ -172,6 +209,13 @@
       $('simWidth').value = String(s.simWidth);
       $('split').classList.toggle('overlay', s.overlay);
       $('split').querySelector('.one').style.width = s.ratio + '%';
+      $('linked').setAttribute('aria-checked', String(s.linkedNav));
+      // Liste des projets
+      const select = $('project');
+      const none = select.options[0];
+      select.replaceChildren(none, ...s.projects.map((p) => new Option(p.name, p.name)));
+      select.value = s.currentProject || '';
+      $('projectDelete').disabled = !s.currentProject;
     }
 
     let state;
@@ -185,6 +229,28 @@
     $('sync').onclick = () => update({ syncEnabled: !state.syncEnabled });
     for (const b of $('mode').querySelectorAll('button')) b.onclick = () => update({ syncMode: b.dataset.mode });
     $('reload').onclick = () => api.reloadBoth();
+    $('linked').onclick = () => update({ linkedNav: !state.linkedNav });
+
+    // Projets : choisir, enregistrer (nom saisi dans la barre), supprimer
+    $('project').onchange = async (e) => { state = await api.openProject(e.target.value); render(state); };
+    $('projectSave').onclick = () => {
+      $('projectForm').hidden = false;
+      $('projects').classList.add('editing');
+      $('projectName').value = state.currentProject || '';
+      $('projectName').focus();
+      $('projectName').select();
+    };
+    $('projectForm').onsubmit = async (e) => {
+      e.preventDefault();
+      $('projectForm').hidden = true;
+      $('projects').classList.remove('editing');
+      state = await api.saveProject($('projectName').value);
+      render(state);
+    };
+    $('projectName').onkeydown = (e) => {
+      if (e.key === 'Escape') { $('projectForm').hidden = true; $('projects').classList.remove('editing'); }
+    };
+    $('projectDelete').onclick = async () => { state = await api.deleteProject(state.currentProject); render(state); };
     $('ratio').oninput = (e) => update({ ratio: Number(e.target.value) });
     $('ratio').ondblclick = () => update({ ratio: 50 });
     $('overlay').onclick = () => update({ overlay: !state.overlay });
@@ -207,13 +273,20 @@
 
     api.on('state', (s) => { state = s; render(s); });
     api.on('url-changed', ({ side, url }) => { if (document.activeElement !== $(side)) $(side).value = url; });
+    for (const b of document.querySelectorAll('.nav-back, .nav-fwd')) b.onclick = () => api.navigate(b.dataset.side, b.dataset.dir);
+    for (const b of document.querySelectorAll('.nav-reload')) b.onclick = (e) => api.reloadPane(b.dataset.side, e.shiftKey);
+    api.on('nav-state', ({ side, back, forward }) => {
+      document.querySelector(`.nav-back[data-side="${side}"]`).disabled = !back;
+      document.querySelector(`.nav-fwd[data-side="${side}"]`).disabled = !forward;
+    });
     api.on('status', (msg) => { $('status').textContent = msg; $('status').title = msg; });
 
     // La hauteur de la barre peut changer (fenêtre étroite → retour à la ligne)
     new ResizeObserver(() => api.setToolbarHeight($('bar').getBoundingClientRect().height)).observe($('bar'));
 
     // Textes dans la langue du système, et raccourcis affichés en Cmd (Mac) ou Ctrl.
-    api.getI18n().then(({ lang, strings }) => {
+    api.getI18n().then(({ lang, strings: texts }) => {
+      strings = texts;
       document.documentElement.lang = lang;
       for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = strings[el.dataset.i18n];
       for (const el of document.querySelectorAll('[data-i18n-placeholder]')) el.placeholder = strings[el.dataset.i18nPlaceholder];
@@ -221,9 +294,19 @@
       for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = strings[el.dataset.i18nTitle];
       const mod = api.platform === 'darwin' ? 'Cmd' : 'Ctrl';
       for (const el of document.querySelectorAll('[data-key]')) el.title = [el.title, `${mod}+${el.dataset.key}`].filter(Boolean).join(' · ');
+      api.getUpdate().then(showUpdate);
     });
 
     api.getState().then((s) => { state = s; render(s); });
+
+    // Nouvelle version disponible sur GitHub : petite pastille cliquable
+    function showUpdate(info) {
+      if (!info) return;
+      $('update').textContent = (strings.updateAvailable || 'Version {v}').replace('{v}', info.version);
+      $('update').hidden = false;
+    }
+    $('update').onclick = () => api.openUpdate();
+    api.on('update', showUpdate);
   </script>
 </body>
 </html>

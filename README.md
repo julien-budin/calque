@@ -12,6 +12,10 @@
 - **Overlay** — lay Screen 1 over Screen 2 at any opacity, like tracing paper. Gaps show up twice.
 - **Simulated screen sizes** — 1920, 1440, 1280, 1024, 768 or 375 px, applied to both pages, even in a narrow pane.
 - **Opens what you work with** — local files (path, `file://` or drag and drop), `localhost`, self-signed certificates on localhost only, live sites.
+- **Linked pages** — open a page in one screen, the other opens the matching page: `contact.html` in the mockup, `/contact/` on the site.
+- **Auto-reload for local files** — edit your mockup's HTML or CSS, the screen reloads by itself and keeps its scroll position.
+- **Projects** — save a pair of URLs under a name and switch between projects in one click.
+- **Browser-style navigation** — back, forward and reload buttons on each screen.
 - **Adjustable split**, reload both pages at once, remembers your last URLs and settings.
 - **English and French**, following your system language.
 
@@ -40,6 +44,7 @@ Checksums are in `SHA256SUMS.txt` on each release.
 
 | Action | macOS | Windows / Linux |
 |---|---|---|
+| Back / Forward (active screen) | ⌘[ / ⌘] | Alt+← / Alt+→ |
 | Reload both pages | ⌘R | Ctrl+R |
 | Turn sync on or off | ⌘S | Ctrl+S |
 | Toggle overlay | ⌘O | Ctrl+O |
@@ -71,6 +76,13 @@ Settings are stored in `settings.json` in the app's user data folder (`~/Library
 ## How it works
 
 Electron app, plain JavaScript, no front-end framework. Each page runs in its own `WebContentsView` with context isolation; a small preload script reports scroll positions to the main process, which forwards them to the other page. Positions received from the other page aren't sent back, which prevents feedback loops.
+
+## Privacy
+
+Calque never sends the pages you compare, their URLs or their content. It makes two small requests of its own, both of which can be turned off in the View menu:
+
+- **Update check** — at launch, asks GitHub for the latest release to show a discreet “Version x.y available” badge.
+- **Anonymous usage statistics** — three events sent to [Umami](https://umami.is) (no cookies, no personal data): first launch, each launch, and once per session when two pages are compared. Each carries only the OS, processor type, app version and language.
 
 ## License
 

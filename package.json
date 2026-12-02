@@ -1,7 +1,7 @@
 {
   "name": "calque",
   "productName": "Calque",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Compare two web pages side by side with synchronized scrolling, overlay and simulated screen sizes",
   "author": "Julien Budin",
   "license": "MIT",
@@ -37,6 +37,8 @@
       "preload.js",
       "pane-preload.js",
       "index.html",
+      "whatsnew.html",
+      "whatsnew/*.png",
       "package.json"
     ],
     "mac": {

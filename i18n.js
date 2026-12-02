@@ -41,6 +41,9 @@ const STRINGS = {
     menuAutoReload: 'Auto-reload local files',
     menuCheckUpdates: 'Check for updates at launch',
     menuStats: 'Send anonymous usage statistics',
+    menuHelp: 'Help',
+    menuWhatsNew: 'What\'s new',
+    menuWebsite: 'Calque website',
   },
   fr: {
     screen1: 'Écran 1',
@@ -80,6 +83,9 @@ const STRINGS = {
     menuAutoReload: 'Recharger automatiquement les fichiers locaux',
     menuCheckUpdates: 'Vérifier les mises à jour au lancement',
     menuStats: 'Envoyer des statistiques d\'usage anonymes',
+    menuHelp: 'Aide',
+    menuWhatsNew: 'Nouveautés',
+    menuWebsite: 'Site de Calque',
   },
 };
 

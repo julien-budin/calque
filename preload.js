@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('dual', {
   deleteProject: (name) => ipcRenderer.invoke('project-delete', name),
   getUpdate: () => ipcRenderer.invoke('get-update'),
   openUpdate: () => ipcRenderer.send('open-update'),
+  closeWhatsNew: () => ipcRenderer.send('whatsnew-close'),
   setToolbarHeight: (h) => ipcRenderer.send('toolbar-height', h),
   pathForFile: (file) => webUtils.getPathForFile(file), // glisser-déposer d'un fichier HTML
   on: (channel, cb) => {

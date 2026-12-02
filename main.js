@@ -25,6 +25,7 @@ const DEFAULTS = {
   checkUpdates: true, // chercher une nouvelle version sur GitHub au lancement
   stats: true,        // statistiques d'usage anonymes (installation, lancement, comparaison)
   installSent: false, // l'événement « installation » n'est envoyé qu'une fois
+  lastWhatsNew: '',   // dernière version dont le panneau « Nouveautés » a été montré
   projects: [],       // paires d'URL enregistrées : { name, left, right }
   currentProject: '',
   leftBase: '',       // racine de chaque écran pour les pages liées (dossier ou origine du site)
@@ -277,6 +278,7 @@ function syncEmulation(view) {
 function layout() {
   if (!win || win.isDestroyed()) return;
   const [w, h] = win.getContentSize();
+  if (whatsNewView) whatsNewView.setBounds({ x: 0, y: 0, width: w, height: h });
   const y = toolbarHeight;
   const height = Math.max(0, h - y);
   if (state.overlay) {
@@ -317,6 +319,7 @@ async function doApplyOverlayCss() {
   if (state.overlay) {
     view.setBackgroundColor('#00000000');
     win.contentView.addChildView(view); // remet l'écran 1 au premier plan
+    if (whatsNewView) win.contentView.addChildView(whatsNewView); // le panneau « Nouveautés » reste au-dessus
     // Chromium peint le fond de la page (html/body) hors du calque d'opacité :
     // on le recopie dans un calque fixe sous le contenu pour qu'il soit aussi translucide.
     const bg = await wc.executeJavaScript(PAGE_BG_JS).catch(() => null) || { color: '#fff', image: 'none' };
@@ -436,6 +439,32 @@ function maybeSendCompare() {
   sendStat('app-compare');
 }
 
+// ---------------------------------------------------------------------------
+// Panneau « Nouveautés » : affiché une fois après une mise à jour qui en apporte
+// ---------------------------------------------------------------------------
+const WHATS_NEW = '1.1'; // à changer quand whatsnew.html décrit une nouvelle version
+let whatsNewView = null;
+
+function showWhatsNew() {
+  if (whatsNewView || !win) return;
+  whatsNewView = new WebContentsView({
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  whatsNewView.setBackgroundColor('#00000000');
+  win.contentView.addChildView(whatsNewView);
+  layout();
+  whatsNewView.webContents.loadFile(path.join(__dirname, 'whatsnew.html'));
+  whatsNewView.webContents.once('did-finish-load', () => whatsNewView?.webContents.focus());
+}
+
+function closeWhatsNew() {
+  if (!whatsNewView) return;
+  win?.contentView.removeChildView(whatsNewView);
+  whatsNewView.webContents.close();
+  whatsNewView = null;
+  if (state.lastWhatsNew !== WHATS_NEW) updateState({ lastWhatsNew: WHATS_NEW });
+}
+
 async function checkForUpdate() {
   if (!state.checkUpdates || !REPO) return;
   try {
@@ -520,6 +549,14 @@ function buildMenu() {
       ],
     },
     { role: 'windowMenu' },
+    {
+      role: 'help',
+      label: T.menuHelp,
+      submenu: [
+        { label: T.menuWhatsNew, click: showWhatsNew },
+        { label: T.menuWebsite, click: () => shell.openExternal('https://calque.julienbudin.fr') },
+      ],
+    },
   ]));
 }
 
@@ -562,6 +599,7 @@ ipcMain.handle('project-open', (_e, name) => openProject(name));
 ipcMain.handle('project-delete', (_e, name) => deleteProject(name));
 ipcMain.handle('get-update', () => updateInfo);
 ipcMain.on('open-update', () => { if (updateInfo) shell.openExternal(updateInfo.url); });
+ipcMain.on('whatsnew-close', closeWhatsNew);
 ipcMain.on('reload-both', reloadBoth);
 ipcMain.on('navigate', (_e, { side, dir }) => { activeSide = side; goHistory(side, dir); });
 
@@ -601,5 +639,6 @@ app.whenReady().then(() => {
   createWindow();
   setTimeout(checkForUpdate, 3000);
   setTimeout(sendLaunchStats, 2000);
+  if (state.lastWhatsNew !== WHATS_NEW) win.webContents.once('did-finish-load', () => setTimeout(showWhatsNew, 600));
 });
 app.on('window-all-closed', () => app.quit());
